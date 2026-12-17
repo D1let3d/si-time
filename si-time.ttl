@@ -1,0 +1,591 @@
+@prefix :        <https://d1let3d.github.io/si-time/#> .
+@prefix si:      <https://d1let3d.github.io/si-time/#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix time:    <http://www.w3.org/2006/time#> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+
+#################################################################
+#  Ontology header
+#################################################################
+
+<https://d1let3d.github.io/si-time> a owl:Ontology ;
+    owl:versionInfo "0.1.0 (draft for the NIH It's About Time prize challenge, Phase 1)" ;
+    dcterms:title "SI-Time: a bitemporal event, ordering, provenance and replay ontology"@en ;
+    dcterms:creator "Tazman Rogers, S1 T3CH L.L.C." ;
+    dcterms:description """SI-Time models a local-first, append-only record of time-stamped events so that a timeline can be (1) ordered, even when clocks are imprecise or wrong, (2) traced to the sources and agents that produced each entry, (3) corrected without erasing history, and (4) replayed to reproduce what was known at any past moment. It is aligned to W3C OWL-Time (time:) for instants, intervals and Allen relations, and to W3C PROV-O (prov:) for provenance. The medication and care-event classes are a proposed use case for older adults; no clinical vocabulary is asserted and no deployed system is described."""@en ;
+    rdfs:comment "Namespace IRI: https://d1let3d.github.io/si-time/#."@en ;
+    rdfs:comment "Language: OWL 2 DL, Turtle syntax. Self-contained: the OWL-Time and PROV-O terms used are restated below as a small excerpt under their official IRIs, so no import is needed. Intended reasoner check: HermiT."@en .
+
+dcterms:title a owl:AnnotationProperty . dcterms:creator a owl:AnnotationProperty . dcterms:description a owl:AnnotationProperty .
+skos:definition a owl:AnnotationProperty . skos:closeMatch a owl:AnnotationProperty . skos:relatedMatch a owl:AnnotationProperty .
+owl:versionInfo a owl:AnnotationProperty .
+si:sparqlText a owl:AnnotationProperty ;
+    rdfs:comment "SPARQL 1.1 text that implements a TemporalRule. Prefixes: si: <https://d1let3d.github.io/si-time/#>, time: <http://www.w3.org/2006/time#>, xsd: <http://www.w3.org/2001/XMLSchema#>. Variables such as ?asOfValidTime and ?V are bound by the caller."@en .
+
+#################################################################
+#  Alignment targets declared so the file stands alone offline
+#################################################################
+
+# OWL-Time excerpt (W3C Recommendation 2017; current Candidate Recommendation Draft 2022). Restated here, official IRIs.
+time:TemporalEntity a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:unionOf ( time:Instant time:Interval ) ] .
+time:Instant a owl:Class ; rdfs:subClassOf time:TemporalEntity ; skos:closeMatch <http://purl.obolibrary.org/obo/BFO_0000148> .
+time:Interval a owl:Class ; rdfs:subClassOf time:TemporalEntity .
+time:ProperInterval a owl:Class ; rdfs:subClassOf time:Interval ; owl:disjointWith time:Instant ; skos:closeMatch <http://purl.obolibrary.org/obo/BFO_0000038> .
+time:TemporalDuration a owl:Class .
+time:hasBeginning a owl:ObjectProperty ; rdfs:domain time:TemporalEntity ; rdfs:range time:Instant .
+time:hasEnd a owl:ObjectProperty ; rdfs:domain time:TemporalEntity ; rdfs:range time:Instant .
+time:hasDuration a owl:ObjectProperty ; rdfs:domain time:TemporalEntity ; rdfs:range time:TemporalDuration .
+time:inXSDDateTimeStamp a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain time:Instant ; rdfs:range xsd:dateTimeStamp .
+time:before a owl:ObjectProperty , owl:TransitiveProperty ; rdfs:domain time:TemporalEntity ; rdfs:range time:TemporalEntity .
+time:intervalBefore a owl:ObjectProperty ; rdfs:subPropertyOf time:before ; rdfs:domain time:ProperInterval ; rdfs:range time:ProperInterval .
+time:intervalMeets a owl:ObjectProperty ; rdfs:domain time:ProperInterval ; rdfs:range time:ProperInterval .
+time:intervalOverlaps a owl:ObjectProperty ; rdfs:domain time:ProperInterval ; rdfs:range time:ProperInterval .
+time:intervalDuring a owl:ObjectProperty ; rdfs:domain time:ProperInterval ; rdfs:range time:ProperInterval .
+time:intervalEquals a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:domain time:ProperInterval ; rdfs:range time:ProperInterval .
+
+# PROV-O excerpt (W3C Recommendation, 2013). Restated here, official IRIs.
+prov:Entity a owl:Class .
+prov:Activity a owl:Class .
+prov:Agent a owl:Class .
+prov:wasGeneratedBy a owl:ObjectProperty ; rdfs:domain prov:Entity ; rdfs:range prov:Activity .
+prov:wasDerivedFrom a owl:ObjectProperty ; rdfs:domain prov:Entity ; rdfs:range prov:Entity .
+prov:wasAttributedTo a owl:ObjectProperty ; rdfs:domain prov:Entity ; rdfs:range prov:Agent .
+prov:used a owl:ObjectProperty ; rdfs:domain prov:Activity ; rdfs:range prov:Entity .
+
+#################################################################
+#  Part 1. Events and their times
+#################################################################
+
+si:Event a owl:Class ;
+    rdfs:label "Event"@en ;
+    skos:definition "Something that happened (or was reported to have happened) to or around a subject at some time. An Event is a claim about the world, recorded by a LedgerEntry; it is not the same thing as the entry that records it."@en ;
+    owl:disjointWith si:LedgerEntry , si:Source , si:ReplaySession , si:TemporalAssertion ;
+    skos:closeMatch <https://w3id.org/biolink/vocab/Event> , <http://purl.obolibrary.org/obo/BFO_0000015> .
+
+si:Concept a owl:Class ;
+    rdfs:label "Concept"@en ;
+    skos:definition "A node of the knowledge graph that is not an event or a record: a condition, drug, drug class, procedure or symptom type. In a deployment each Concept carries an external identifier (an OBO, NLM or Biolink-recommended CURIE) in si:externalIdentifier; no identifier is asserted by this file."@en ;
+    skos:closeMatch <https://w3id.org/biolink/vocab/NamedThing> ;
+    owl:disjointWith si:Event , si:LedgerEntry , si:TemporalAssertion , si:Source .
+si:externalIdentifier a owl:DatatypeProperty ; rdfs:domain si:Concept ; rdfs:range xsd:anyURI ;
+    skos:definition "IRI of the same concept in a standard terminology or ontology (for example an RxNorm, MeSH, SNOMED CT, ChEBI, MONDO or HP term)."@en .
+
+si:Subject a owl:Class ;
+    rdfs:label "Subject"@en ;
+    skos:definition "The person, device or asset whose timeline is recorded (for example an older adult who takes medications)."@en ;
+    rdfs:subClassOf prov:Agent .
+
+si:MedicationEvent a owl:Class ; rdfs:subClassOf si:Event ;
+    rdfs:label "Medication event"@en ;
+    skos:definition "An Event concerning a medication regimen: a dose taken, skipped or missed, or a change to the regimen."@en .
+si:DoseTaken a owl:Class ; rdfs:subClassOf si:MedicationEvent ; rdfs:label "Dose taken"@en ;
+    skos:closeMatch <https://w3id.org/biolink/vocab/DrugExposure> .
+si:DoseSkipped a owl:Class ; rdfs:subClassOf si:MedicationEvent ; rdfs:label "Dose skipped (deliberate)"@en .
+si:DoseMissed a owl:Class ; rdfs:subClassOf si:MedicationEvent ; rdfs:label "Dose missed (not taken, not deliberate)"@en .
+si:RegimenChange a owl:Class ; rdfs:subClassOf si:MedicationEvent ; rdfs:label "Regimen change"@en .
+si:SymptomEvent a owl:Class ; rdfs:subClassOf si:Event ; rdfs:label "Symptom or reported-state event"@en .
+si:MeasurementEvent a owl:Class ; rdfs:subClassOf si:Event ; rdfs:label "Measurement event"@en ;
+    skos:definition "A reading from a person or device, for example a blood-pressure or glucose value, with a unit and a quality flag."@en .
+si:CareContactEvent a owl:Class ; rdfs:subClassOf si:Event ; rdfs:label "Care contact event"@en ;
+    skos:definition "A visit, call, or message involving a clinician, pharmacist or caregiver."@en .
+
+[ a owl:AllDisjointClasses ; owl:members ( si:DoseTaken si:DoseSkipped si:DoseMissed si:RegimenChange ) ] .
+[ a owl:AllDisjointClasses ; owl:members ( si:MedicationEvent si:SymptomEvent si:MeasurementEvent si:CareContactEvent ) ] .
+
+# --- Bitemporal model: valid time (when it happened) vs. recorded time (when it was learned)
+
+si:occursAt a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "occurs at"@en ;
+    rdfs:domain si:Event ; rdfs:range time:Instant ;
+    skos:definition "Valid time of a point-like Event: the instant it is claimed to have happened."@en .
+
+si:occursDuring a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "occurs during"@en ;
+    rdfs:domain si:Event ; rdfs:range time:ProperInterval ;
+    skos:definition "Valid time of an extended Event: the interval over which it is claimed to have held."@en .
+
+si:validTimeUnknown a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain si:Event ; rdfs:range xsd:boolean ;
+    skos:definition "True when no valid time is available for the Event, so the valid-time attribute is null in the bitemporal sense of Snodgrass and Ahn. The recorded (transaction) time is a different attribute and is not a stand-in for it."@en .
+
+si:earliestPossible a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "earliest possible instant"@en ;
+    rdfs:domain si:Event ; rdfs:range time:Instant ;
+    skos:definition "Lower bound on the valid time when it is only known approximately (for example 'sometime after breakfast')."@en .
+si:latestPossible a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "latest possible instant"@en ;
+    rdfs:domain si:Event ; rdfs:range time:Instant ;
+    skos:definition "Upper bound on the valid time when it is only known approximately."@en .
+
+si:recordedAt a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "recorded at"@en ;
+    rdfs:domain si:LedgerEntry ; rdfs:range time:Instant ;
+    skos:definition "Recorded time (also called transaction time): the instant the system appended the entry, by the system's own clock."@en .
+
+si:originalTimeText a owl:DatatypeProperty ;
+    rdfs:domain si:Event ; rdfs:range xsd:string ;
+    skos:definition "The time as originally stated by the source (for example 'around 8 this morning'), kept verbatim next to the normalized value."@en .
+
+si:originalTimeZone a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain si:Event ; rdfs:range xsd:string ;
+    skos:definition "IANA time zone name in force where the Event happened, for example 'America/Chicago'."@en .
+
+si:ClockQuality a owl:Class ;
+    rdfs:label "Clock quality"@en ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:ClockTrusted si:ClockSuspect si:ClockUnknown ) ] .
+si:ClockTrusted a si:ClockQuality ; rdfs:label "clock trusted"@en .
+si:ClockSuspect a si:ClockQuality ; rdfs:label "clock suspect"@en ;
+    skos:definition "The recording device's clock is believed to be wrong or has jumped (for example after a battery loss). Ordering by this timestamp is not relied upon."@en .
+si:ClockUnknown a si:ClockQuality ; rdfs:label "clock unknown"@en .
+[ a owl:AllDifferent ; owl:distinctMembers ( si:ClockTrusted si:ClockSuspect si:ClockUnknown ) ] .
+
+si:clockQuality a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:ClockQuality .
+
+si:Episode a owl:Class ;
+    rdfs:label "Episode"@en ;
+    skos:definition "A named stretch of time with a beginning and an end during which a regimen, condition or care arrangement holds (for example a 10-day antibiotic course or a hospital stay)."@en ;
+    rdfs:subClassOf si:Event ,
+        [ a owl:Restriction ; owl:onProperty si:occursDuring ; owl:someValuesFrom time:ProperInterval ] .
+
+si:startedBy a owl:ObjectProperty ;
+    rdfs:domain si:Episode ; rdfs:range si:Event ;
+    skos:definition "The Event that opened the Episode (for example the prescription that started a course)."@en .
+si:endedBy a owl:ObjectProperty ;
+    rdfs:domain si:Episode ; rdfs:range si:Event ;
+    skos:definition "The Event that closed the Episode."@en .
+
+si:hasSubject a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain si:Event ; rdfs:range si:Subject .
+
+#################################################################
+#  Part 2. Temporal ordering
+#################################################################
+
+si:happenedBefore a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:label "happened before"@en ;
+    rdfs:domain si:Event ; rdfs:range si:Event ;
+    skos:definition "Valid-time partial order over Events. It holds only when the order is established: from valid times that are known and non-overlapping, or from an explicit causal or procedural dependency. It is deliberately a partial order (acyclicity and irreflexivity are enforced by the SHACL shapes, because OWL 2 DL does not allow them on a transitive property); two events with uncertain or overlapping times are neither ordered nor 'equal'."@en .
+
+si:concurrentWith a owl:ObjectProperty , owl:SymmetricProperty ;
+    rdfs:label "concurrent with"@en ;
+    rdfs:domain si:Event ; rdfs:range si:Event ;
+    skos:definition "Neither Event is established as before the other (overlapping intervals, or uncertainty bounds that overlap)."@en .
+
+si:happenedAfter a owl:ObjectProperty , owl:TransitiveProperty ;
+    owl:inverseOf si:happenedBefore ;
+    rdfs:domain si:Event ; rdfs:range si:Event .
+
+si:immediatelyBefore a owl:ObjectProperty , owl:AsymmetricProperty , owl:IrreflexiveProperty ;
+    rdfs:subPropertyOf si:happenedBefore ;
+    rdfs:domain si:Event ; rdfs:range si:Event ;
+    skos:definition "Covering relation: no other Event of the same Subject is known between the two."@en .
+
+si:causedBy a owl:ObjectProperty ;
+    rdfs:label "caused by"@en ;
+    rdfs:domain si:Event ; rdfs:range si:Event ;
+    skos:definition "Asserted causal link, always a Claim with its own provenance and support grade. Causal links never arise from time order alone."@en .
+si:causes a owl:ObjectProperty ;
+    rdfs:subPropertyOf si:happenedBefore ;
+    owl:inverseOf si:causedBy ;
+    rdfs:comment "A cause precedes its effect, so causedBy implies the effect is after the cause."@en .
+
+si:consecutiveEvents a owl:ObjectProperty ;
+    rdfs:subPropertyOf si:happenedBefore ;
+    owl:propertyChainAxiom ( si:immediatelyBefore si:immediatelyBefore ) ;
+    rdfs:comment "Two steps along the covering relation; used only as a convenience for window queries."@en .
+
+# Allen interval relations over Event intervals, aligned to OWL-Time
+si:overlapsInTime a owl:ObjectProperty , owl:SymmetricProperty ;
+    rdfs:domain si:Event ; rdfs:range si:Event ;
+    skos:definition "The Events' valid-time intervals share at least one instant. Computed with time:intervalOverlaps, time:intervalDuring, time:intervalEquals in rules or queries."@en .
+
+si:withinWindowOf a owl:ObjectProperty ;
+    rdfs:domain si:Event ; rdfs:range si:Event ;
+    skos:definition "Second Event falls within a look-back window (chosen by the query) of the first. Used for questions such as 'what else happened in the 6 hours before this fall?'."@en .
+
+# --- Ordering of the record itself (the ledger)
+
+si:LedgerEntry a owl:Class ;
+    rdfs:label "Ledger entry"@en ;
+    skos:definition "One record in the append-only transaction-time log. Each entry carries the hash of its predecessor, as in a hash-linked chain of time-stamped records; an entry is not modified after it is written, and a correction is a later entry that refers to the earlier one."@en ;
+    rdfs:subClassOf prov:Entity ,
+        [ a owl:Restriction ; owl:onProperty si:sequenceNumber ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:digest ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:recordedAt ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:previousEntry ; owl:maxCardinality "1"^^xsd:nonNegativeInteger ] ;
+    owl:disjointWith si:Source .
+
+si:sequenceNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain si:LedgerEntry ; rdfs:range xsd:nonNegativeInteger ;
+    skos:definition "Position in the authoritative stream. Record order is defined by this number, never by wall-clock time, so a wrong clock cannot reorder history."@en .
+
+si:records a owl:ObjectProperty ;
+    rdfs:domain si:LedgerEntry ; rdfs:range [ a owl:Class ; owl:unionOf ( si:Event si:TemporalAssertion ) ] ;
+    skos:definition "The Event or TemporalAssertion (a claim about the world) this entry records."@en .
+
+si:previousEntry a owl:ObjectProperty , owl:FunctionalProperty , owl:IrreflexiveProperty ;
+    rdfs:subPropertyOf si:followsInLedger ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:LedgerEntry .
+
+si:precedesInLedger a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:label "precedes in ledger"@en ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:LedgerEntry ;
+    owl:inverseOf si:followsInLedger ;
+    skos:definition "Record-order relation (transaction order). Distinct from si:happenedBefore, which is valid-time order of the Events themselves."@en .
+si:followsInLedger a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:LedgerEntry .
+
+si:digest a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain si:LedgerEntry ; rdfs:range xsd:string ;
+    skos:definition "Hex SHA-256 of the previous digest plus this entry's canonical content, forming a hash chain."@en .
+si:previousDigest a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain si:LedgerEntry ; rdfs:range xsd:string ;
+    skos:definition "The digest of the preceding entry, copied in so a chain break is detectable from the entry alone."@en .
+
+#################################################################
+#  Part 3. Correction, supersession and conflict
+#################################################################
+
+si:CorrectionEntry a owl:Class ;
+    rdfs:subClassOf si:LedgerEntry ;
+    rdfs:label "Correction entry"@en ;
+    skos:definition "A ledger entry that supersedes, retracts or disputes an earlier entry. The earlier entry remains in the ledger."@en ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty si:corrects ; owl:minCardinality "1"^^xsd:nonNegativeInteger ] .
+
+si:corrects a owl:ObjectProperty ;
+    rdfs:domain si:CorrectionEntry ; rdfs:range si:LedgerEntry ;
+    skos:definition "Points at the earlier entry being corrected."@en .
+si:supersedes a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:subPropertyOf si:followsInLedger ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:LedgerEntry ;
+    skos:definition "Newer entry supersedes older entry for the question 'what is currently believed'. The older entry is still returned by as-of queries before the correction was recorded."@en .
+si:retracts a owl:ObjectProperty ; rdfs:subPropertyOf si:corrects ; rdfs:domain si:CorrectionEntry ; rdfs:range si:LedgerEntry .
+si:disputes a owl:ObjectProperty ; rdfs:subPropertyOf si:corrects ; rdfs:domain si:CorrectionEntry ; rdfs:range si:LedgerEntry .
+
+si:ConflictSet a owl:Class ;
+    rdfs:label "Conflict set"@en ;
+    skos:definition "Entries that cannot all hold together, for example two different times reported for the same dose. Every member is retained, and standing changes only through a recorded review."@en ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty si:hasMember ; owl:minCardinality "2"^^xsd:nonNegativeInteger ] .
+si:hasMember a owl:ObjectProperty ; rdfs:domain si:ConflictSet ; rdfs:range si:LedgerEntry .
+si:resolvedBy a owl:ObjectProperty ; rdfs:domain si:ConflictSet ; rdfs:range si:ReviewEntry .
+
+si:ReviewEntry a owl:Class ;
+    rdfs:subClassOf si:CorrectionEntry ;
+    rdfs:label "Review entry"@en ;
+    skos:definition "A human or policy-authorized decision to accept, reject, dispute, supersede or retract an entry, with a rationale."@en ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty si:reviewedBy ; owl:minCardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:rationale ; owl:minCardinality "1"^^xsd:nonNegativeInteger ] .
+si:reviewedBy a owl:ObjectProperty ; rdfs:domain si:ReviewEntry ; rdfs:range prov:Agent ; rdfs:subPropertyOf prov:wasAttributedTo .
+si:rationale a owl:DatatypeProperty ; rdfs:domain si:ReviewEntry ; rdfs:range xsd:string .
+
+si:ReviewStatus a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:Proposed si:Accepted si:Rejected si:Disputed si:Superseded si:Retracted ) ] .
+si:Proposed a si:ReviewStatus . si:Accepted a si:ReviewStatus . si:Rejected a si:ReviewStatus .
+si:Disputed a si:ReviewStatus . si:Superseded a si:ReviewStatus . si:Retracted a si:ReviewStatus .
+[ a owl:AllDifferent ; owl:distinctMembers ( si:Proposed si:Accepted si:Rejected si:Disputed si:Superseded si:Retracted ) ] .
+si:reviewStatus a owl:ObjectProperty ; rdfs:domain si:LedgerEntry ; rdfs:range si:ReviewStatus ;
+    skos:definition "Projected standing of an entry given the review entrys recorded about it up to some replay point. New entries start as si:Proposed."@en .
+
+#################################################################
+#  Part 4. Provenance
+#################################################################
+
+si:Source a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    skos:closeMatch <https://w3id.org/biolink/vocab/Publication> ;
+    rdfs:label "Source"@en ;
+    skos:definition "An original artifact an entry was derived from: a typed note, a device export, a message, a spoken report transcript. Original bytes are kept with a hash."@en ;
+    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty si:contentSha256 ; owl:cardinality "1"^^xsd:nonNegativeInteger ] .
+si:contentSha256 a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:Source ; rdfs:range xsd:string .
+
+si:SourceKind a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:SelfReport si:CaregiverReport si:DeviceReading si:ClinicalRecord si:ImportedDocument si:InferredBySoftware ) ] .
+si:SelfReport a si:SourceKind . si:CaregiverReport a si:SourceKind . si:DeviceReading a si:SourceKind .
+si:ClinicalRecord a si:SourceKind . si:ImportedDocument a si:SourceKind . si:InferredBySoftware a si:SourceKind .
+si:sourceKind a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:Source ; rdfs:range si:SourceKind .
+
+si:evidencedBy a owl:ObjectProperty ;
+    rdfs:subPropertyOf prov:wasDerivedFrom ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:Source ;
+    skos:definition "The Source an entry was extracted from."@en .
+si:locator a owl:DatatypeProperty ; rdfs:domain si:LedgerEntry ; rdfs:range xsd:string ;
+    skos:definition "Where in the Source the evidence sits (paragraph and character offsets, or sensor field and sample number)."@en .
+
+si:attributedTo a owl:ObjectProperty ;
+    rdfs:subPropertyOf prov:wasAttributedTo ;
+    rdfs:domain si:LedgerEntry ; rdfs:range prov:Agent ;
+    skos:definition "The agent responsible for the entry: who or what reported or recorded it."@en .
+
+si:Person a owl:Class ; rdfs:subClassOf prov:Agent .
+si:Device a owl:Class ; rdfs:subClassOf prov:Agent .
+si:Software a owl:Class ; rdfs:subClassOf prov:Agent .
+[ a owl:AllDisjointClasses ; owl:members ( si:Person si:Device si:Software ) ] .
+si:Subject owl:equivalentClass [ a owl:Class ; owl:unionOf ( si:Person si:Device ) ] .
+
+si:Lineage a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:Raw si:Derived si:Verified ) ] ;
+    skos:definition "How an entry came to exist. Raw: captured as reported. Derived: computed from other entries (a PROV derivation). Verified: confirmed against an independent source in a recorded review. The same three labels are used for observation records in the SI Rebuild v0.1 prototype."@en .
+si:Raw a si:Lineage . si:Derived a si:Lineage . si:Verified a si:Lineage .
+si:lineage a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:LedgerEntry ; rdfs:range si:Lineage .
+
+si:derivedFrom a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:subPropertyOf prov:wasDerivedFrom ;
+    rdfs:domain si:LedgerEntry ; rdfs:range si:LedgerEntry ;
+    skos:definition "Derived entry (for example a computed adherence rate) depends on antecedent entries. If an antecedent is corrected, derived entries are flagged stale."@en .
+
+si:EvidenceStrength a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:StrengthNone si:StrengthLimited si:StrengthReplicated si:StrengthDirect ) ] ;
+    skos:definition "Ordinal label for how strongly the available evidence backs an entry, in the spirit of graded-evidence schemes such as GRADE. It is an ordered label, not a probability that the entry is true."@en .
+si:StrengthNone a si:EvidenceStrength . si:StrengthLimited a si:EvidenceStrength . si:StrengthReplicated a si:EvidenceStrength . si:StrengthDirect a si:EvidenceStrength .
+si:evidenceStrength a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:LedgerEntry ; rdfs:range si:EvidenceStrength .
+
+si:readConfidence a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain si:LedgerEntry ;
+    rdfs:range [ a rdfs:Datatype ; owl:onDatatype xsd:decimal ;
+        owl:withRestrictions ( [ xsd:minInclusive "0.0"^^xsd:decimal ] [ xsd:maxInclusive "1.0"^^xsd:decimal ] ) ] ;
+    skos:definition "Confidence, from 0 to 1, that the entry was read correctly from its source. It describes the reading, not the truth of the content, and is kept apart from si:evidenceStrength."@en .
+
+si:originKey a owl:DatatypeProperty ; rdfs:domain si:LedgerEntry ; rdfs:range xsd:string ;
+    skos:definition "Entries with the same origin key trace to one underlying report, so together they count as a single piece of evidence rather than several independent ones."@en .
+
+si:Permission a owl:Class ; skos:definition "Visibility class: Private (device-only), Shared (named recipients), Public."@en ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:PrivateOnly si:SharedWithNamed si:PublicRelease ) ] .
+si:PrivateOnly a si:Permission . si:SharedWithNamed a si:Permission . si:PublicRelease a si:Permission .
+si:visibility a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:LedgerEntry ; rdfs:range si:Permission .
+
+#################################################################
+#  Part 4b. Knowledge-graph layer: temporal assertions, validity, evolving evidence
+#################################################################
+
+si:TemporalAssertion a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Temporal assertion"@en ;
+    skos:definition "A reified knowledge-graph edge (subject, relation, object) that holds, or is claimed to hold, during a validity interval. It is the temporal counterpart of a static triple, and the structural analogue of a Biolink Association."@en ;
+    skos:closeMatch <https://w3id.org/biolink/vocab/Association> ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty si:assertsSubject ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:assertsRelation ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:assertsObject ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:holdsStatus ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ;
+    owl:disjointWith si:LedgerEntry , si:Source , si:Projection .
+
+si:assertsSubject a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:TemporalAssertion ; rdfs:range owl:Thing .
+si:assertsObject a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:TemporalAssertion ; rdfs:range owl:Thing .
+si:assertsRelation a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:TemporalAssertion ; rdfs:range si:Relation .
+si:Relation a owl:Class ; skos:definition "A named kind of link between two things in the graph, for example 'recommended for', 'adverse event of', 'treats'. Individuals of this class are mapped to Biolink or OBO relations (RO) in the knowledge-graph layer."@en .
+
+si:validDuring a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain si:TemporalAssertion ; rdfs:range time:ProperInterval ;
+    skos:definition "Validity interval: when the assertion is claimed to hold in the world. An interval without an end instant is open-ended in the data but is NOT asserted to be ongoing unless si:ongoing is true."@en .
+si:ongoing a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:TemporalAssertion ; rdfs:range xsd:boolean ;
+    skos:definition "True only when the source states the assertion still holds at recording time."@en .
+
+si:HoldsStatus a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:Holds si:DoesNotHold si:HoldsUnknown ) ] ;
+    skos:definition "Three-valued status. Holds: asserted true. DoesNotHold: asserted false (explicit negation, with its own evidence). HoldsUnknown: the source says it is not known. The absence of any assertion is none of these: it means nothing was recorded (open world), and a query must not read it as false."@en .
+si:Holds a si:HoldsStatus . si:DoesNotHold a si:HoldsStatus . si:HoldsUnknown a si:HoldsStatus .
+[ a owl:AllDifferent ; owl:distinctMembers ( si:Holds si:DoesNotHold si:HoldsUnknown ) ] .
+si:holdsStatus a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:TemporalAssertion ; rdfs:range si:HoldsStatus .
+
+si:EvidenceClaim a owl:Class ; rdfs:subClassOf si:TemporalAssertion ;
+    rdfs:label "Evidence claim"@en ;
+    skos:definition "A TemporalAssertion backed by a publication or other Source, whose support can be refined, contradicted or replaced as evidence accumulates."@en .
+si:GuidelineStatement a owl:Class ; rdfs:subClassOf si:EvidenceClaim ;
+    rdfs:label "Guideline statement"@en ;
+    skos:definition "A recommendation from a versioned guideline. Each version has its own validity interval, so 'current guidance' and 'guidance as of a past date' are different queries with different answers."@en .
+si:guidelineVersion a owl:DatatypeProperty ; rdfs:domain si:GuidelineStatement ; rdfs:range xsd:string .
+
+si:Publication a owl:Class ; rdfs:subClassOf si:Source ; skos:closeMatch <https://w3id.org/biolink/vocab/Publication> .
+si:supportedBy a owl:ObjectProperty ; rdfs:domain si:EvidenceClaim ; rdfs:range si:Source ;
+    rdfs:subPropertyOf prov:wasDerivedFrom ;
+    skos:relatedMatch <https://w3id.org/biolink/vocab/has_evidence> .
+si:publishedAt a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:Publication ; rdfs:range time:Instant ;
+    skos:definition "Publication date: an evidence claim cannot be used by a query whose recorded-time cutoff precedes it."@en .
+
+si:contradicts a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:domain si:EvidenceClaim ; rdfs:range si:EvidenceClaim ;
+    skos:definition "The claims cannot both hold over overlapping validity. Both are kept; a ConflictSet and a ReviewEntry decide."@en .
+si:refines a owl:ObjectProperty ; rdfs:domain si:EvidenceClaim ; rdfs:range si:EvidenceClaim ;
+    skos:definition "Narrows or qualifies an earlier claim (for example adds an age group) without negating it."@en .
+si:supersededBy a owl:ObjectProperty , owl:InverseFunctionalProperty ; rdfs:domain si:EvidenceClaim ; rdfs:range si:EvidenceClaim ;
+    owl:inverseOf si:supersedesClaim ;
+    skos:definition "A newer claim or guideline version replaces this one from the start of the newer one's validity. The older claim remains answerable for earlier valid times."@en .
+si:supersedesClaim a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:EvidenceClaim ; rdfs:range si:EvidenceClaim .
+si:supports a owl:ObjectProperty ; rdfs:domain si:EvidenceClaim ; rdfs:range si:EvidenceClaim .
+
+si:CandidateAssociation a owl:Class ; rdfs:subClassOf si:TemporalAssertion ;
+    rdfs:label "Candidate association"@en ;
+    skos:definition "A possible link, for example between a medication exposure and a later symptom, proposed by software or a reviewer for human review. It is time-respecting by construction: the exposure must precede the outcome. It is never a causal finding."@en ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty si:candidateExposure ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:candidateOutcome ; owl:cardinality "1"^^xsd:nonNegativeInteger ] .
+si:candidateExposure a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:CandidateAssociation ; rdfs:range si:MedicationEvent .
+si:candidateOutcome a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:CandidateAssociation ; rdfs:range si:SymptomEvent .
+
+si:LineOfTherapy a owl:Class ; rdfs:subClassOf si:Regimen ;
+    skos:definition "A Regimen that belongs to an ordered sequence of treatments for one condition (first line, second line, ...)."@en .
+si:lineNumber a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:LineOfTherapy ; rdfs:range xsd:positiveInteger .
+si:mustFollow a owl:ObjectProperty , owl:TransitiveProperty ; rdfs:domain si:LineOfTherapy ; rdfs:range si:LineOfTherapy ;
+    skos:definition "Treatments are sequential, not interchangeable: this line is appropriate only after the other line has been tried. The SHACL shapes check that valid times respect it."@en .
+
+si:includesEntry a owl:ObjectProperty ; rdfs:domain si:Projection ; rdfs:range si:LedgerEntry ;
+    skos:definition "Ledger entries the projection was built from. Every included entry must have been recorded at or before the replay's si:asOfRecordedTime; that is the no-leakage rule, checked in the SHACL shapes."@en .
+
+#################################################################
+#  Part 5. Replay and as-of reconstruction
+#################################################################
+
+si:ReplaySession a owl:Class ;
+    rdfs:subClassOf prov:Activity ;
+    rdfs:label "Replay session"@en ;
+    skos:definition "A run that reads the ledger from a starting entry up to a stopping point and rebuilds a Projection, so that what was known at a past moment, or the effect of a correction, can be reproduced and inspected without changing the ledger."@en ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty si:replaysFrom ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:replaysUpTo ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:producedProjection ; owl:minCardinality "1"^^xsd:nonNegativeInteger ] .
+
+si:AsOfQuery a owl:Class ; rdfs:subClassOf si:ReplaySession ;
+    rdfs:label "As-of query"@en ;
+    skos:definition "A replay used to answer a question 'as the record stood at recorded time R, about the world at valid time V'. Both times are required, so a query can never silently use later information."@en ;
+    rdfs:subClassOf
+        [ a owl:Restriction ; owl:onProperty si:asOfRecordedTime ; owl:cardinality "1"^^xsd:nonNegativeInteger ] ,
+        [ a owl:Restriction ; owl:onProperty si:asOfValidTime ; owl:cardinality "1"^^xsd:nonNegativeInteger ] .
+
+si:replaysFrom a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:ReplaySession ; rdfs:range si:LedgerEntry ; rdfs:subPropertyOf prov:used .
+si:replaysUpTo a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:ReplaySession ; rdfs:range si:LedgerEntry ; rdfs:subPropertyOf prov:used ;
+    skos:definition "Last ledger entry included. Replaying 'as of record time T' means stopping at the last entry whose si:recordedAt is not after T."@en .
+
+si:asOfRecordedTime a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:ReplaySession ; rdfs:range time:Instant ;
+    skos:definition "Knowledge cutoff: only entries recorded at or before this instant are considered."@en .
+si:asOfValidTime a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:ReplaySession ; rdfs:range time:Instant ;
+    skos:definition "Question time: the instant in the world the projection describes."@en .
+
+si:Projection a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Projection"@en ;
+    skos:definition "A rebuildable view computed from the ledger (current medication list, adherence summary, timeline). A Projection is never the source of truth; it can be discarded and rebuilt."@en ;
+    owl:disjointWith si:LedgerEntry .
+
+si:producedProjection a owl:ObjectProperty ;
+    owl:inverseOf prov:wasGeneratedBy ;
+    rdfs:domain si:ReplaySession ; rdfs:range si:Projection .
+si:generatedByReplay a owl:ObjectProperty ; owl:inverseOf si:producedProjection .
+
+si:projectionDigest a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:Projection ; rdfs:range xsd:string ;
+    skos:definition "Hash of the canonical serialization of the Projection, so two replays can be compared byte for byte."@en .
+
+si:reproducesProjection a owl:ObjectProperty ; rdfs:domain si:ReplaySession ; rdfs:range si:Projection ;
+    skos:definition "This replay produced a Projection whose digest equals that of an earlier one: deterministic reproduction."@en .
+si:differsFrom a owl:ObjectProperty , owl:SymmetricProperty ; rdfs:domain si:Projection ; rdfs:range si:Projection ;
+    skos:definition "Two Projections have different digests, for example before and after a correction."@en .
+
+si:replayDeterministic a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:ReplaySession ; rdfs:range xsd:boolean ;
+    skos:definition "True if the session used only ledger content and fixed rules (no wall-clock, randomness or network)."@en .
+
+si:ReplayAuthority a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:ReadOnlyReplay si:WhatIfReplay ) ] ;
+    skos:definition "ReadOnlyReplay reproduces history. WhatIfReplay applies hypothetical corrections in a scratch copy and never writes to the ledger."@en .
+si:ReadOnlyReplay a si:ReplayAuthority . si:WhatIfReplay a si:ReplayAuthority .
+si:replayAuthority a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:ReplaySession ; rdfs:range si:ReplayAuthority .
+
+#################################################################
+#  Part 6. Medication regimen and scheduled doses (proposed use case)
+#################################################################
+
+si:Medication a owl:Class ; rdfs:subClassOf si:Concept ; skos:closeMatch <https://w3id.org/biolink/vocab/Drug> ;
+    rdfs:label "Medication"@en ;
+    skos:definition "A medicine as named by the person, caregiver or label. No external clinical code is asserted by this ontology; mapping to a clinical terminology is future work."@en .
+si:Regimen a owl:Class ; rdfs:subClassOf si:Episode ;
+    rdfs:label "Regimen"@en ;
+    skos:definition "An Episode during which a Medication is intended to be taken on a schedule."@en .
+si:ScheduledDose a owl:Class ; rdfs:label "Scheduled dose"@en ;
+    skos:definition "A planned dose time within a Regimen. Comparing it with recorded DoseTaken, DoseSkipped or DoseMissed events gives adherence."@en ;
+    owl:disjointWith si:Event .
+si:forMedication a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:MedicationEvent ; rdfs:range si:Medication .
+si:regimenFor a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:Regimen ; rdfs:range si:Medication .
+si:hasScheduledDose a owl:ObjectProperty ; rdfs:domain si:Regimen ; rdfs:range si:ScheduledDose .
+si:scheduledAt a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:ScheduledDose ; rdfs:range time:Instant .
+si:fulfilledBy a owl:ObjectProperty , owl:InverseFunctionalProperty ; rdfs:domain si:ScheduledDose ; rdfs:range si:MedicationEvent ;
+    skos:definition "The recorded dose event that answers this scheduled dose, if any."@en .
+si:graceWindow a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:Regimen ; rdfs:range time:TemporalDuration ;
+    skos:definition "How far from the scheduled time a dose may be taken and still count as on time."@en .
+si:doseText a owl:DatatypeProperty ; rdfs:domain si:MedicationEvent ; rdfs:range xsd:string ;
+    skos:definition "Dose as originally stated, verbatim (for example '10 mg'); not normalized or interpreted."@en .
+
+si:observedValue a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:MeasurementEvent ; rdfs:range xsd:decimal .
+si:observedUnit a owl:DatatypeProperty , owl:FunctionalProperty ; rdfs:domain si:MeasurementEvent ; rdfs:range xsd:string .
+si:ObservationQuality a owl:Class ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( si:QualityOk si:QualityMissing si:QualityStale si:QualityUnitChanged si:QualityClockSuspect ) ] .
+si:QualityOk a si:ObservationQuality . si:QualityMissing a si:ObservationQuality . si:QualityStale a si:ObservationQuality .
+si:QualityUnitChanged a si:ObservationQuality . si:QualityClockSuspect a si:ObservationQuality .
+si:observationQuality a owl:ObjectProperty , owl:FunctionalProperty ; rdfs:domain si:MeasurementEvent ; rdfs:range si:ObservationQuality .
+
+#################################################################
+#  Part 7. Temporal rules, as annotations for the reasoner / query layer
+#################################################################
+
+si:TemporalRule a owl:Class ;
+    skos:definition "A declarative rule that derives ordering or adherence from recorded facts. OWL expresses the property characteristics above; the rules below need a rule or query layer (SWRL, SHACL-AF or SPARQL CONSTRUCT) and are documented here as the intended semantics."@en .
+
+si:rule_orderFromIntervals a si:TemporalRule ;
+    si:sparqlText """CONSTRUCT { ?a si:happenedBefore ?b } WHERE {
+  ?a si:occursAt ?ia . ?b si:occursAt ?ib .
+  ?ia time:inXSDDateTimeStamp ?ta . ?ib time:inXSDDateTimeStamp ?tb .
+  FILTER (xsd:dateTime(STR(?ta)) < xsd:dateTime(STR(?tb)))
+  ?ea si:records ?a ; si:clockQuality si:ClockTrusted .
+  ?eb si:records ?b ; si:clockQuality si:ClockTrusted . }""" ;
+    rdfs:label "Order from intervals"@en ;
+    rdfs:comment "If Event A occursDuring interval IA and Event B occursDuring interval IB, and IA time:intervalBefore IB (or time:intervalMeets IB), then A si:happenedBefore B."@en .
+si:rule_orderFromBounds a si:TemporalRule ;
+    si:sparqlText """CONSTRUCT { ?a si:happenedBefore ?b } WHERE {
+  ?a si:occursAt ?ia . ?b si:earliestPossible ?lo .
+  ?ia time:inXSDDateTimeStamp ?ta . ?lo time:inXSDDateTimeStamp ?tb .
+  FILTER (xsd:dateTime(STR(?ta)) < xsd:dateTime(STR(?tb))) }""" ;
+    rdfs:label "Order from uncertainty bounds"@en ;
+    rdfs:comment "If A's latestPossible instant is time:before B's earliestPossible instant, then A si:happenedBefore B. If the bounds overlap, assert si:concurrentWith, not an order."@en .
+si:rule_suspectClockNoOrder a si:TemporalRule ;
+    rdfs:label "Suspect clock gives no order"@en ;
+    rdfs:comment "An Event recorded by an entry with si:clockQuality si:ClockSuspect is excluded from valid-time ordering until a review entry supplies a corrected time; its position in the ledger is unaffected."@en .
+si:rule_missedDose a si:TemporalRule ;
+    si:sparqlText """SELECT ?dose WHERE {
+  ?dose a si:ScheduledDose ; si:scheduledAt/time:inXSDDateTimeStamp ?t .
+  FILTER NOT EXISTS { ?dose si:fulfilledBy ?x }
+  FILTER (xsd:dateTime(STR(?t)) < ?asOfValidTime) }""" ;
+    rdfs:label "Missed dose"@en ;
+    rdfs:comment "A ScheduledDose whose scheduledAt plus the Regimen's graceWindow is before the replay's asOfValidTime, with no fulfilledBy, is reported as a candidate si:DoseMissed for review. Software never records a missed dose as fact on its own; it proposes it."@en .
+si:rule_staleDerived a si:TemporalRule ;
+    si:sparqlText """SELECT ?derived WHERE { ?c si:corrects ?old . ?derived si:derivedFrom+ ?old . }""" ;
+    rdfs:label "Stale derived entries"@en ;
+    rdfs:comment "If an entry E is the object of si:corrects from a newer accepted correction, every entry that is si:derivedFrom E (transitively) is marked stale and recomputed in the next replay."@en .
+si:rule_asOf a si:TemporalRule ;
+    rdfs:label "As-of reconstruction"@en ;
+    rdfs:comment "The belief at (recorded time R, valid time V) is the set of entries with si:recordedAt <= R whose latest non-superseded review status, as of R, is si:Accepted, filtered to Events whose valid time contains V."@en .
+si:rule_noLeakage a si:TemporalRule ;
+    si:sparqlText """SELECT ?entry WHERE {
+  ?q si:asOfRecordedTime/time:inXSDDateTimeStamp ?cut .
+  ?entry a si:LedgerEntry ; si:recordedAt/time:inXSDDateTimeStamp ?t .
+  FILTER (xsd:dateTime(STR(?t)) <= xsd:dateTime(STR(?cut))) }""" ;
+    rdfs:label "No temporal leakage"@en ;
+    rdfs:comment "A query or embedding job at recorded time R may read only entries with si:recordedAt not after R, and only evidence claims whose si:publishedAt is not after R. Training splits for temporal embeddings are cut on recorded time, never on valid time alone."@en .
+si:rule_timeRespectingCandidate a si:TemporalRule ;
+    si:sparqlText """SELECT ?exposure ?symptom WHERE {
+  ?exposure a si:MedicationEvent ; si:occursAt/time:inXSDDateTimeStamp ?tx .
+  ?symptom a si:SymptomEvent ; si:occursAt/time:inXSDDateTimeStamp ?ty .
+  FILTER (xsd:dateTime(STR(?tx)) < xsd:dateTime(STR(?ty))) }""" ;
+    rdfs:label "Time-respecting candidate association"@en ;
+    rdfs:comment "A CandidateAssociation between exposure X and outcome Y may be proposed only if X si:happenedBefore Y is established. If Y precedes X, or the order is unestablished, no candidate is proposed."@en .
+si:rule_validityAnswer a si:TemporalRule ;
+    si:sparqlText """SELECT ?a WHERE {
+  ?a si:holdsStatus si:Holds ; si:validDuring ?i .
+  ?i time:hasBeginning/time:inXSDDateTimeStamp ?b .
+  OPTIONAL { ?i time:hasEnd/time:inXSDDateTimeStamp ?e } OPTIONAL { ?a si:ongoing ?on }
+  FILTER (xsd:dateTime(STR(?b)) <= ?V)
+  FILTER ((BOUND(?e) && ?V <= xsd:dateTime(STR(?e))) || (!BOUND(?e) && BOUND(?on) && ?on = true)) }""" ;
+    rdfs:label "Validity answers"@en ;
+    rdfs:comment "An assertion answers 'what holds at valid time V' only if si:holdsStatus is si:Holds and V lies inside si:validDuring; an assertion with status si:DoesNotHold answers 'false'; no matching assertion answers 'not recorded', never 'false'."@en .
